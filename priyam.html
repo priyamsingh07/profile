@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>priyam.web - Complete Video Chat Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <style>
+        .video-container { background: linear-gradient(135deg, #6e8efb, #a777e3); }
+        .chat-container { background: rgba(255, 255, 255, 0.9); }
+        .peer-video { transform: scaleX(-1); }
+        .call-button { transition: all 0.3s; }
+        .call-button:hover { transform: scale(1.05); }
+        #loginForm, #registerForm { max-width: 400px; }
+        .auth-container { min-height: 100vh; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .connecting { animation: pulse 2s infinite; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+
+<div id="app" class="min-h-screen flex flex-col">
+    <!-- Authentication Screens -->
+    <div id="authContainer" class="auth-container flex items-center justify-center px-4 py-12">
+        <!-- Login Form -->
+        <div id="loginForm" class="bg-white p-8 rounded-lg shadow-lg w-full">
+            <h2 class="text-2xl font-bold text-center mb-6">Login to priyam.web</h2>
+            <div id="loginError" class="hidden text-red-500 mb-4"></div>
+            <input type="email" id="loginEmail" placeholder="Email" class="w-full p-3 border rounded mb-4">
+            <input type="password" id="loginPassword" placeholder="Password" class="w-full p-3 border rounded mb-4">
+            <button id="loginBtn" class="w-full bg-blue-600 text-white py-3 rounded hover:bg-blue-700 transition">
+                Login
+            </button>
+            <p class="text-center mt-4">Don't have an account? <button id="showRegister" class="text-blue-600">Register</button></p>
+        </div>
+
+        <!-- Register Form -->
+        <div id="registerForm" class="bg-white p-8 rounded-lg shadow-lg w-full hidden">
+            <h2 class="text-2xl font-bold text-center mb-6">Create an Account</h2>
+            <div id="registerError" class="hidden text-red-500 mb-4"></div>
+            <input type="text" id="registerUsername" placeholder="Username" class="w-full p-3 border rounded mb-4">
+            <input type="email" id="registerEmail" placeholder="Email" class="w-full p-3 border rounded mb-4">
+            <input type="password" id="registerPassword" placeholder="Password" class="w-full p-3 border rounded mb-4">
+            <input type="password" id="registerPasswordConfirm" placeholder="Confirm Password" class="w-full p-3 border rounded mb-4">
+            <button id="registerBtn" class="w-full bg-purple-600 text-white py-3 rounded hover:bg-purple-700 transition">
+                Register
+            </button>
+            <p class="text-center mt-4">Already have an account? <button id="showLogin" class="text-blue-600">Login</button></p>
+        </div>
+    </div>
+
+    <!-- Main Application -->
+    <div id="mainContainer" class="hidden">
+        <!-- Header -->
+        <header class="bg-white shadow-md py-4 px-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold text-xl">P</div>
+                    <h1 class="text-2xl font-bold text-gray-800">priyam.web</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <span id="currentUser" class="font-medium"></span>
+                    <button id="logoutBtn" class="text-red-600 hover:text-red-700 font-medium">Logout</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-grow container mx-auto px-4 py-6">
+            <!-- Call Interface -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Video Call Section -->
+                <div class="lg:col-span-2 rounded-xl overflow-hidden shadow-lg video-container p-4">
+                    <div class="relative h-full">
+                        <!-- Peer Video -->
+                        <div id="peerVideoContainer" class="h-full w-full flex items-center justify-center">
+                            <video id="peerVideo" autoplay playsinline class="peer-video w-full h-full object-cover hidden"></video>
+                            <div id="waitingForPeer" class="text-center text-white">
+                                <div class="flex flex-col items-center">
+                                    <img src="https://placehold.co/300x300" alt="3D illustration of a happy person waving, waiting for someone to join the call" 
+                                         class="w-48 h-48 rounded-full mb-4" />
+                                    <input type="text" id="callUserId" placeholder="Enter User ID to call" class="p-2 rounded mb-4 text-black">
+                                    <button id="startCallBtn" class="bg-white text-blue-600 px-6 py-2 rounded-full font-medium">
+                                        Start Call
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- User Video (small picture-in-picture) -->
+                        <div id="userVideoContainer" class="absolute bottom-4 right-4 w-1/4 max-w-xs">
+                            <video id="userVideo" autoplay playsinline muted class="rounded-lg w-full aspect-video object-cover bg-gray-800"></video>
+                            <div class="bg-white rounded-full p-2 mt-2 flex justify-center space-x-3">
+                                <button id="micButton" class="call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                    </svg>
+                                </button>
+                                <button id="camButton" class="call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+                                </button>
+                                <button id="endCallButton" class="call-button bg-red-500 hover:bg-red-600 rounded-full p-2 text-white">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z" /></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Section -->
+                <div class="chat-container rounded-xl overflow-hidden shadow-lg">
+                    <div class="flex flex-col h-full">
+                        <div class="bg-gray-800 text-white px-4 py-3 flex items-center justify-between">
+                            <h3 class="font-medium">Chat</h3>
+                        </div>
+                        <div id="messages" class="flex-grow overflow-y-auto p-4 space-y-4"></div>
+                        <div class="border-t p-4">
+                            <form id="messageForm" class="flex items-center space-x-2">
+                                <input type="text" id="messageInput" placeholder="Type a message..." class="flex-grow p-2 border rounded focus:ring-2 focus:ring-blue-500">
+                                <button type="submit" class="p-2 rounded-full bg-blue-500 text-white hover:bg-blue-600 transition">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" /></svg>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- About Founder Section -->
+        <section class="bg-gray-50 py-8">
+            <div class="container mx-auto px-4">
+                <h2 class="text-2xl font-bold text-center mb-6">About the Founder</h2>
+                <div class="bg-white rounded-lg shadow-md p-6 max-w-2xl mx-auto">
+                    <div class="flex items-start space-x-4">
+                        <img src="https://placehold.co/100x100" alt="Priyam Singh, founder of priyam.web - a young developer with glasses smiling at the camera" class="w-24 h-24 rounded-full">
+                        <div>
+                            <h3 class="text-xl font-semibold">Priyam Singh</h3>
+                            <p class="text-gray-600">Grade 9 Student & Web Developer</p>
+                            <p class="mt-2 text-gray-700">I created priyam.web as a project to learn about web development and real-time communication. My goal is to build tools that help people connect in meaningful ways. When I'm not coding, you can find me learning new technologies or working on other creative projects.</p>
+                            <div class="mt-4 flex space-x-2">
+                                <span class="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm">HTML/CSS</span>
+                                <span class="bg-purple-100 text-purple-800 px-3 py-1 rounded-full text-sm">JavaScript</span>
+                                <span class="bg-green-100 text-green-800 px-3 py-1 rounded-full text-sm">Node.js</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <footer class="bg-gray-800 text-white py-6">
+            <div class="container mx-auto px-4 text-center">
+                <p>&copy; 2023 priyam.web. All rights reserved.</p>
+            </div>
+        </footer>
+    </div>
+</div>
+
+<script>
+// Backend Simulation (Normally this would be a separate server)
+class Backend {
+    constructor() {
+        this.users = [
+            { id: '123', username: 'priyam', email: 'priyam@example.com', password: 'password123' }
+        ];
+        this.messages = {};
+    }
+
+    login(email, password) {
+        const user = this.users.find(u => u.email === email && u.password === password);
+        return user ? { success: true, user } : { success: false, error: 'Invalid credentials' };
+    }
+
+    register(username, email, password) {
+        if (this.users.some(u => u.email === email)) {
+            return { success: false, error: 'Email already exists' };
+        }
+        const newUser = { id: Date.now().toString(), username, email, password };
+        this.users.push(newUser);
+        return { success: true, user: newUser };
+    }
+
+    getMessages(roomId) {
+        return this.messages[roomId] || [];
+    }
+
+    addMessage(roomId, message) {
+        if (!this.messages[roomId]) this.messages[roomId] = [];
+        this.messages[roomId].push(message);
+    }
+}
+
+// Main Application
+class VideoChatApp {
+    constructor() {
+        this.backend = new Backend();
+        this.socket = io();
+        this.peer = null;
+        this.currentUser = null;
+        this.currentStream = null;
+        this.currentCall = null;
+        this.isMicOn = true;
+        this.isCamOn = true;
+        
+        this.initAuthEvents();
+        this.initMainApp();
+    }
+
+    initAuthEvents() {
+        // Toggle between login and register forms
+        document.getElementById('showRegister').addEventListener('click', () => {
+            document.getElementById('loginForm').classList.add('hidden');
+            document.getElementById('registerForm').classList.remove('hidden');
+        });
+        
+        document.getElementById('showLogin').addEventListener('click', () => {
+            document.getElementById('registerForm').classList.add('hidden');
+            document.getElementById('loginForm').classList.remove('hidden');
+        });
+
+        // Login handler
+        document.getElementById('loginBtn').addEventListener('click', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            const result = this.backend.login(email, password);
+            if (result.success) {
+                this.currentUser = result.user;
+                this.showMainApp();
+            } else {
+                document.getElementById('loginError').textContent = result.error;
+                document.getElementById('loginError').classList.remove('hidden');
+            }
+        });
+
+        // Register handler
+        document.getElementById('registerBtn').addEventListener('click', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('registerUsername').value;
+            const email = document.getElementById('registerEmail').value;
+            const password = document.getElementById('registerPassword').value;
+            const confirmPassword = document.getElementById('registerPasswordConfirm').value;
+            
+            if (password !== confirmPassword) {
+                document.getElementById('registerError').textContent = 'Passwords do not match';
+                document.getElementById('registerError').classList.remove('hidden');
+                return;
+            }
+            
+            const result = this.backend.register(username, email, password);
+            if (result.success) {
+                this.currentUser = result.user;
+                this.showMainApp();
+            } else {
+                document.getElementById('registerError').textContent = result.error;
+                document.getElementById('registerError').classList.remove('hidden');
+            }
+        });
+    }
+
+    initMainApp() {
+        // Logout handler
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            this.currentUser = null;
+            document.getElementById('mainContainer').classList.add('hidden');
+            document.getElementById('authContainer').classList.remove('hidden');
+        });
+
+        // Chat message handler
+        document.getElementById('messageForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            if (message) {
+                this.addMessage(this.currentUser.username, message);
+                input.value = '';
+            }
+        });
+
+        // Call controls
+        document.getElementById('micButton').addEventListener('click', this.toggleMic.bind(this));
+        document.getElementById('camButton').addEventListener('click', this.toggleCam.bind(this));
+        document.getElementById('endCallButton').addEventListener('click', this.endCall.bind(this));
+        document.getElementById('startCallBtn').addEventListener('click', this.startCall.bind(this));
+    }
+
+    showMainApp() {
+        document.getElementById('loginEmail').value = '';
+        document.getElementById('loginPassword').value = '';
+        document.getElementById('loginError').classList.add('hidden');
+        document.getElementById('authContainer').classList.add('hidden');
+        
+        document.getElementById('currentUser').textContent = this.currentUser.username;
+        document.getElementById('mainContainer').classList.remove('hidden');
+        
+        this.initMedia();
+    }
+
+    async initMedia() {
+        try {
+            this.currentStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            document.getElementById('userVideo').srcObject = this.currentStream;
+        } catch (err) {
+            console.error("Error accessing media devices:", err);
+            alert("Could not access camera/microphone. Please check permissions.");
+        }
+    }
+
+    toggleMic() {
+        if (!this.currentStream) return;
+        this.isMicOn = !this.isMicOn;
+        this.currentStream.getAudioTracks().forEach(track => {
+            track.enabled = this.isMicOn;
+        });
+        
+        const micButton = document.getElementById('micButton');
+        micButton.className = this.isMicOn 
+            ? 'call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2' 
+            : 'call-button bg-red-500 text-white hover:bg-red-600 rounded-full p-2';
+    }
+
+    toggleCam() {
+        if (!this.currentStream) return;
+        this.isCamOn = !this.isCamOn;
+        this.currentStream.getVideoTracks().forEach(track => {
+            track.enabled = this.isCamOn;
+        });
+        
+        const camButton = document.getElementById('camButton');
+        camButton.className = this.isCamOn 
+            ? 'call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2' 
+            : 'call-button bg-red-500 text-white hover:bg-red-600 rounded-full p-2';
+    }
+
+    async startCall() {
+        const userId = document.getElementById('callUserId').value;
+        if (!userId) return alert('Please enter a user ID to call');
+        
+        this.peer = new Peer({
+            initiator: true,
+            stream: this.currentStream,
+            trickle: false
+        });
+
+        this.peer.on('signal', signal => {
+            // In a real app, this would send to signaling server
+            setTimeout(() => this.handleIncomingCall(signal), 1000);
+        });
+
+        this.peer.on('stream', stream => {
+            document.getElementById('peerVideo').srcObject = stream;
+            document.getElementById('peerVideo').classList.remove('hidden');
+            document.getElementById('waitingForPeer').classList.add('hidden');
+        });
+
+        this.currentCall = userId;
+    }
+
+    handleIncomingCall(signal) {
+        document.getElementById('peerVideoContainer').classList.add('hidden');
+        document.getElementById('userVideoContainer').classList.remove('hidden');
+        
+        this.peer = new Peer({
+            initiator: false,
+            stream: this.currentStream,
+            trickle: false
+        });
+
+        this.peer.on('signal', answer => {
+            // In a real app, this would send answer back to caller
+            setTimeout(() => this.handleCallAccepted(answer), 500);
+        });
+
+        this.peer.on('stream', stream => {
+            document.getElementById('peerVideo').srcObject = stream;
+            document.getElementById('peerVideo').classList.remove('hidden');
+        });
+
+        this.peer.signal(signal);
+    }
+
+    handleCallAccepted(signal) {
+        if (this.peer) {
+            this.peer.signal(signal);
+        }
+    }
+
+    endCall() {
+        if (this.peer) {
+            this.peer.destroy();
+            this.peer = null;
+        }
+        document.getElementById('peerVideo').srcObject = null;
+        document.getElementById('peerVideo').classList.add('hidden');
+        document.getElementById('waitingForPeer').classList.remove('hidden');
+        document.getElementById('peerVideoContainer').classList.remove('hidden');
+        this.currentCall = null;
+    }
+
+    addMessage(sender, text) {
+        const messagesDiv = document.getElementById('messages');
+        const messageDiv = document.createElement('div');
+        
+        const isCurrentUser = sender === this.currentUser.username;
+        messageDiv.className = `flex items-start space-x-2 ${isCurrentUser ? 'flex-row-reverse ml-auto' : ''}`;
+        
+        messageDiv.innerHTML = `
+            <div class="w-8 h-8 rounded-full ${isCurrentUser ? 'bg-blue-500' : 'bg-purple-500'} flex items-center justify-center text-white font-bold text-xs">
+                ${sender.charAt(0).toUpperCase()}
+            </div>
+            <div class="max-w-xs">
+                <div class="${isCurrentUser ? 'bg-blue-500 text-white' : 'bg-gray-100'} rounded-lg p-3 text-sm">
+                    ${text}
+                </div>
+                <div class="text-xs text-gray-500 mt-1 ${isCurrentUser ? 'text-right' : ''}">
+                    ${sender}, ${new Date().toLocaleTimeString()}
+                </div>
+            </div>
+        `;
+        
+        messagesDiv.appendChild(messageDiv);
+        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+    }
+}
+
+// Initialize the app when the page loads
+document.addEventListener('DOMContentLoaded', () => {
+    window.app = new VideoChatApp();
+});
+</script>
+
+<!-- Embedded Backend Server (Simplified for demo) -->
+<script>
+// This would normally be a separate Node.js server
+console.log("Backend simulation running...");
+</script>
+
+</body>
+</html>

@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>priyam.web - Video Chat Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom CSS */
+        .video-container {
+            background: linear-gradient(135deg, #6e8efb, #a777e3);
+        }
+        .chat-container {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+        }
+        .message-input {
+            border-radius: 50px;
+            padding: 12px 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+        }
+        .peer-video {
+            border-radius: 12px;
+            transform: scaleX(-1); /* Mirror effect for user video */
+        }
+        .user-video {
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+        }
+        .call-button {
+            transition: all 0.3s;
+        }
+        .call-button:hover {
+            transform: scale(1.05);
+        }
+        /* Animation for connecting status */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .connecting {
+            animation: pulse 2s infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans">
+    <!-- Main Container -->
+    <div class="min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="bg-white shadow-md py-4 px-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                    <div class="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-blue-500 flex items-center justify-center text-white font-bold text-xl">P</div>
+                    <h1 class="text-2xl font-bold text-gray-800">priyam.web</h1>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <button class="bg-gray-200 hover:bg-gray-300 px-4 py-2 rounded-full text-sm font-medium transition">
+                        Sign In
+                    </button>
+                    <button class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-full text-white text-sm font-medium transition">
+                        Sign Up
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="flex-grow container mx-auto px-4 py-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Video Call Section -->
+                <div class="lg:col-span-2 rounded-xl overflow-hidden shadow-lg video-container p-4">
+                    <div class="relative h-full">
+                        <!-- Peer Video -->
+                        <div id="peerVideoContainer" class="h-full w-full flex items-center justify-center">
+                            <video id="peerVideo" autoplay playsinline class="peer-video w-full h-full object-cover hidden"></video>
+                            <div id="waitingForPeer" class="text-center text-white">
+                                <div class="flex flex-col items-center">
+                                    <img src="https://storage.googleapis.com/workspace-0f70711f-8b4e-4d94-86f1-2a93ccde5887/image/86b004dc-a6d0-455b-b977-a121b1603abd.png" alt="3D illustration of a happy person waving, waiting for someone to join the call" 
+                                         class="w-48 h-48 rounded-full mb-4" />
+                                    <h2 class="text-2xl font-bold mb-2">Waiting for someone to join...</h2>
+                                    <p class="mb-6">Share your invite link to connect with friends</p>
+                                    <div class="bg-white bg-opacity-20 rounded-lg p-3 flex items-center w-full max-w-md">
+                                        <input type="text" id="inviteLink" readonly 
+                                               value="https://priyam.web/call/abc123" 
+                                               class="bg-transparent flex-grow text-white outline-none">
+                                        <button onclick="copyInviteLink()" class="text-white ml-2 px-3 py-1 rounded hover:bg-white hover:bg-opacity-20 transition">
+                                            Copy
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- User Video (small picture-in-picture) -->
+                        <div id="userVideoContainer" class="absolute bottom-4 right-4 w-1/4 max-w-xs">
+                            <video id="userVideo" autoplay playsinline muted class="user-video w-full aspect-video object-cover"></video>
+                            <div class="bg-white rounded-full p-2 mt-2 flex justify-center space-x-3">
+                                <button id="micButton" onclick="toggleMic()" class="call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                    </svg>
+                                </button>
+                                <button id="camButton" onclick="toggleCamera()" class="call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                    </svg>
+                                </button>
+                                <button id="endCallButton" onclick="endCall()" class="call-button bg-red-500 hover:bg-red-600 rounded-full p-2 text-white">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 8l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M5 3a2 2 0 00-2 2v1c0 8.284 6.716 15 15 15h1a2 2 0 002-2v-3.28a1 1 0 00-.684-.948l-4.493-1.498a1 1 0 00-1.21.502l-1.13 2.257a11.042 11.042 0 01-5.516-5.517l2.257-1.128a1 1 0 00.502-1.21L9.228 3.683A1 1 0 008.279 3H5z" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat Section -->
+                <div class="chat-container rounded-xl overflow-hidden shadow-lg">
+                    <div class="flex flex-col h-full">
+                        <!-- Chat Header -->
+                        <div class="bg-gray-800 text-white px-4 py-3 flex items-center justify-between">
+                            <h3 class="font-medium">Group Chat</h3>
+                            <div class="flex items-center space-x-2">
+                                <button class="p-1 rounded-full hover:bg-gray-700">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Messages -->
+                        <div id="messages" class="flex-grow overflow-y-auto p-4 space-y-4">
+                            <!-- Sample messages -->
+                            <div class="flex items-start space-x-2">
+                                <div class="w-8 h-8 rounded-full bg-purple-500 flex items-center justify-center text-white font-bold text-xs">A</div>
+                                <div class="max-w-xs">
+                                    <div class="bg-gray-100 rounded-lg p-3 text-sm">
+                                        Hey, how are you doing?
+                                    </div>
+                                    <div class="text-xs text-gray-500 mt-1">Alex, 2:30 PM</div>
+                                </div>
+                            </div>
+                            <div class="flex items-start space-x-2 flex-row-reverse ml-auto">
+                                <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xs">P</div>
+                                <div class="max-w-xs">
+                                    <div class="bg-blue-500 text-white rounded-lg p-3 text-sm">
+                                        I'm good! Just setting up our call.
+                                    </div>
+                                    <div class="text-xs text-gray-500 mt-1 text-right">You, 2:31 PM</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Message Input -->
+                        <div class="border-t p-4">
+                            <form id="messageForm" class="flex items-center space-x-2">
+                                <button type="button" class="p-2 rounded-full text-gray-500 hover:bg-gray-100">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13" />
+                                    </svg>
+                                </button>
+                                <input type="text" id="messageInput" placeholder="Type a message..." class="flex-grow message-input border-none focus:ring-2 focus:ring-blue-500">
+                                <button type="button" id="voiceNoteButton" onclick="toggleVoiceRecording()" class="p-2 rounded-full text-gray-500 hover:bg-gray-100">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
+                                    </svg>
+                                </button>
+                                <button type="submit" class="p-2 rounded-full bg-blue-500 text-white hover:bg-blue-600 transition">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                                    </svg>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Features Section -->
+            <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+                    <div class="p-6">
+                        <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center mb-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-800 mb-2">High Quality Video</h3>
+                        <p class="text-gray-600">Crystal clear video quality with adaptive bitrate streaming for any connection.</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+                    <div class="p-6">
+                        <div class="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center mb-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-800 mb-2">Real-time Chat</h3>
+                        <p class="text-gray-600">Send messages while on video calls for seamless communication.</p>
+                    </div>
+                </div>
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden">
+                    <div class="p-6">
+                        <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mb-4">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-green-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                            </svg>
+                        </div>
+                        <h3 class="text-lg font-semibold text-gray-800 mb-2">Voice Messages</h3>
+                        <p class="text-gray-600">Record and send voice notes when you can't type or don't want to call.</p>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Footer -->
+        <footer class="bg-gray-800 text-white py-8">
+            <div class="container mx-auto px-4">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
+                    <div>
+                        <h4 class="text-lg font-semibold mb-4">priyam.web</h4>
+                        <p class="text-gray-400">Connecting people through seamless video and voice communication.</p>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-semibold mb-4">Product</h4>
+                        <ul class="space-y-2">
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Features</a></li>
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Pricing</a></li>
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Download</a></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-semibold mb-4">Company</h4>
+                        <ul class="space-y-2">
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">About Us</a></li>
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Careers</a></li>
+                            <li><a href="#" class="text-gray-400 hover:text-white transition">Privacy Policy</a></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4 class="text-lg font-semibold mb-4">Connect</h4>
+                        <div class="flex space-x-4">
+                            <a href="#" class="text-gray-400 hover:text-white transition">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4c-4.418 0-8 3.589-8 8 0 4.42 3.582 8 8 8 4.419 0 8-3.58 8-8 0-4.411-3.581-8-8-8zm3.333 4.667c.736 0 1.333.597 1.333 1.333 0 .737-.597 1.333-1.333 1.333-.736 0-1.333-.596-1.333-1.333 0-.736.597-1.333 1.333-1.333zm-6.666 0c.736 0 1.333.597 1.333 1.333 0 .737-.597 1.333-1.333 1.333-.737 0-1.333-.596-1.333-1.333 0-.736.596-1.333 1.333-1.333zm3.333-4.667c6.229 0 11.283 5.054 11.283 11.283 0 6.229-5.054 11.283-11.283 11.283-6.229 0-11.283-5.054-11.283-11.283 0-6.229 5.054-11.283 11.283-11.283zm0 3.333c-4.418 0-8 3.582-8 8 0 4.419 3.582 8 8 8 4.419 0 8-3.581 8-8 0-4.418-3.581-8-8-8z" />
+                                </svg>
+                            </a>
+                            <a href="#" class="text-gray-400 hover:text-white transition">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
+                                </svg>
+                            </a>
+                            <a href="#" class="text-gray-400 hover:text-white transition">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h1v1h-1v-1zm2 0h1v1h-1v-1zm2 0h1v1h-1v-1zm-6 7h12v-1H6v1zm0-14h12V4H6v1zm12 4H6v5h12V7zm0 8H6v1h12v-1z" />
+                                </svg>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                <div class="border-t border-gray-700 mt-8 pt-6 text-center text-gray-400">
+                    <p>© 2023 priyam.web. All rights reserved.</p>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // DOM Elements
+        const userVideo = document.getElementById('userVideo');
+        const peerVideo = document.getElementById('peerVideo');
+        const peerVideoContainer = document.getElementById('peerVideoContainer');
+        const waitingForPeer = document.getElementById('waitingForPeer');
+        const micButton = document.getElementById('micButton');
+        const camButton = document.getElementById('camButton');
+        const endCallButton = document.getElementById('endCallButton');
+        const messageForm = document.getElementById('messageForm');
+        const messageInput = document.getElementById('messageInput');
+        const messages = document.getElementById('messages');
+        const voiceNoteButton = document.getElementById('voiceNoteButton');
+        const inviteLink = document.getElementById('inviteLink');
+
+        // State
+        let isMicOn = true;
+        let isCameraOn = true;
+        let isRecording = false;
+        let mediaRecorder;
+        let audioChunks = [];
+        let localStream;
+        let callActive = false;
+
+        // Initialize camera and microphone
+        async function initMedia() {
+            try {
+                localStream = await navigator.mediaDevices.getUserMedia({
+                    video: true,
+                    audio: true
+                });
+                userVideo.srcObject = localStream;
+                
+                // Simulate peer connection (in a real app, this would use WebRTC)
+                setTimeout(() => {
+                    simulatePeerConnection();
+                }, 3000);
+            } catch (err) {
+                console.error("Error accessing media devices:", err);
+                alert("Could not access your camera or microphone. Please check permissions.");
+            }
+        }
+
+        // Simulate peer connection for demo purposes
+        function simulatePeerConnection() {
+            waitingForPeer.style.display = 'none';
+            peerVideo.style.display = 'block';
+            peerVideoContainer.style.backgroundColor = 'transparent';
+            
+            // Use the same stream for peer for demo (in real app, this would be from WebRTC)
+            peerVideo.srcObject = localStream.clone();
+            callActive = true;
+        }
+
+        // Toggle microphone
+        function toggleMic() {
+            if (!localStream) return;
+            
+            isMicOn = !isMicOn;
+            localStream.getAudioTracks().forEach(track => {
+                track.enabled = isMicOn;
+            });
+            
+            micButton.className = isMicOn 
+                ? 'call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2' 
+                : 'call-button bg-red-500 text-white hover:bg-red-600 rounded-full p-2';
+        }
+
+        // Toggle camera
+        function toggleCamera() {
+            if (!localStream) return;
+            
+            isCameraOn = !isCameraOn;
+            localStream.getVideoTracks().forEach(track => {
+                track.enabled = isCameraOn;
+            });
+            
+            camButton.className = isCameraOn 
+                ? 'call-button bg-gray-200 hover:bg-gray-300 rounded-full p-2' 
+                : 'call-button bg-red-500 text-white hover:bg-red-600 rounded-full p-2';
+            
+            userVideo.style.display = isCameraOn ? 'block' : 'none';
+        }
+
+        // End call
+        function endCall() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+            }
+            peerVideo.srcObject = null;
+            userVideo.srcObject = null;
+            waitingForPeer.style.display = 'flex';
+            peerVideo.style.display = 'none';
+            callActive = false;
+        }
+
+        // Toggle voice recording
+        function toggleVoiceRecording() {
+            if (!isRecording) {
+                startRecording();
+            } else {
+                stopRecording();
+            }
+        }
+
+        // Start audio recording
+        function startRecording() {
+            audioChunks = [];
+            navigator.mediaDevices.getUserMedia({ audio: true })
+                .then(stream => {
+                    mediaRecorder = new MediaRecorder(stream);
+                    mediaRecorder.ondataavailable = event => {
+                        audioChunks.push(event.data);
+                    };
+                    mediaRecorder.onstop = () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                        const audioUrl = URL.createObjectURL(audioBlob);
+                        addVoiceNote(audioUrl);
+                    };
+                    mediaRecorder.start();
+                    isRecording = true;
+                    voiceNoteButton.className = 'p-2 rounded-full bg-red-500 text-white';
+                })
+                .catch(err => {
+                    console.error("Error recording audio:", err);
+                    alert("Could not access microphone for recording");
+                });
+        }
+
+        // Stop audio recording
+        function stopRecording() {
+            if (mediaRecorder && isRecording) {
+                mediaRecorder.stop();
+                mediaRecorder.stream.getTracks().forEach(track => track.stop());
+                isRecording = false;
+                voiceNoteButton.className = 'p-2 rounded-full text-gray-500 hover:bg-gray-100';
+            }
+        }
+
+        // Add voice note to chat
+        function addVoiceNote(audioUrl) {
+            const audio = new Audio(audioUrl);
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'flex items-start space-x-2 flex-row-reverse ml-auto';
+            messageDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xs">P</div>
+                <div class="max-w-xs">
+                    <div class="bg-blue-500 text-white rounded-lg p-3">
+                        <audio controls class="w-full">
+                            <source src="${audioUrl}" type="audio/wav">
+                        </audio>
+                    </div>
+                    <div class="text-xs text-gray-500 mt-1 text-right">Voice message</div>
+                </div>
+            `;
+            messages.appendChild(messageDiv);
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        // Send message
+        function sendMessage(message) {
+            if (!message.trim()) return;
+            
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'flex items-start space-x-2 flex-row-reverse ml-auto';
+            messageDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white font-bold text-xs">P</div>
+                <div class="max-w-xs">
+                    <div class="bg-blue-500 text-white rounded-lg p-3 text-sm">${message}</div>
+                    <div class="text-xs text-gray-500 mt-1 text-right">Just now</div>
+                </div>
+            `;
+            messages.appendChild(messageDiv);
+            messageInput.value = '';
+            messages.scrollTop = messages.scrollHeight;
+        }
+
+        // Copy invite link
+        function copyInviteLink() {
+            inviteLink.select();
+            document.execCommand('copy');
+            alert('Invite link copied to clipboard!');
+        }
+
+        // Event Listeners
+        messageForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            sendMessage(messageInput.value);
+        });
+
+        // Initialize the app when the page loads
+        window.onload = initMedia;
+    </script>
+</body>
+</html>
+
